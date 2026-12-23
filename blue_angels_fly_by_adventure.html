@@ -1,0 +1,979 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Blue Angels Fly-By!</title>
+    <!-- Tailwind CSS for clean corner UI buttons -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #1e90ff;
+            font-family: 'Fredoka', system-ui, sans-serif;
+            touch-action: manipulation;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: pointer;
+        }
+        /* Gentle pulsing animation for the toddler-friendly prompt */
+        @keyframes softPulse {
+            0%, 100% {
+                transform: translate(-50%, -50%) scale(1);
+                filter: drop-shadow(0 6px 12px rgba(0, 34, 102, 0.35));
+            }
+            50% {
+                transform: translate(-50%, -50%) scale(1.08);
+                filter: drop-shadow(0 10px 20px rgba(0, 34, 102, 0.45));
+            }
+        }
+        .prompt-pulse {
+            animation: softPulse 2s ease-in-out infinite;
+            transition: opacity 0.45s ease, transform 0.45s ease;
+        }
+        .prompt-hidden {
+            opacity: 0 !important;
+            pointer-events: none;
+            transform: translate(-50%, -50%) scale(0.85) !important;
+        }
+    </style>
+</head>
+<body>
+    <!-- Main Interactive Canvas -->
+    <canvas id="skyCanvas"></canvas>
+
+    <!-- Friendly Big Center Prompt (fades out during action) -->
+    <div id="tapPrompt" class="prompt-pulse fixed left-1/2 top-1/2 z-10 pointer-events-none text-center px-6 py-4 rounded-full bg-white/25 backdrop-blur-sm border-4 border-yellow-300/90 shadow-2xl">
+        <div class="text-4xl sm:text-5xl md:text-6xl font-bold tracking-wide text-white drop-shadow-[0_4px_0_rgba(0,45,135,0.95)] whitespace-nowrap">
+            TAP TO FLY!
+        </div>
+        <div class="mt-1 text-lg sm:text-xl font-semibold text-yellow-200 drop-shadow-[0_2px_0_rgba(0,45,135,0.85)]">
+            ✈️ Press Anywhere! ✨
+        </div>
+    </div>
+
+    <!-- Subtle Parent Controls in Top Right Corner -->
+    <div class="fixed top-4 right-4 z-20 flex items-center gap-2">
+        <button id="soundBtn" aria-label="Toggle Sound" class="p-3 rounded-full bg-white/30 hover:bg-white/45 active:scale-95 backdrop-blur-md border-2 border-white/60 text-white shadow-lg transition">
+            <!-- Sound ON Icon -->
+            <svg id="soundOnIcon" xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+            </svg>
+            <!-- Sound OFF Icon -->
+            <svg id="soundOffIcon" xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                <line x1="23" y1="9" x2="17" y2="15"></line>
+                <line x1="17" y1="9" x2="23" y2="15"></line>
+            </svg>
+        </button>
+
+        <button id="fullscreenBtn" aria-label="Toggle Fullscreen" class="p-3 rounded-full bg-white/30 hover:bg-white/45 active:scale-95 backdrop-blur-md border-2 border-white/60 text-white shadow-lg transition">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>
+            </svg>
+        </button>
+    </div>
+
+    <script>
+        /**
+         * ================================================================
+         *  BLUE ANGELS FLY-BY ADVENTURE
+         *  Interactive HTML5 Canvas Animation for Toddlers
+         * ================================================================
+         */
+        const canvas = document.getElementById('skyCanvas');
+        const ctx = canvas.getContext('2d');
+        const tapPrompt = document.getElementById('tapPrompt');
+        const soundBtn = document.getElementById('soundBtn');
+        const soundOnIcon = document.getElementById('soundOnIcon');
+        const soundOffIcon = document.getElementById('soundOffIcon');
+        const fullscreenBtn = document.getElementById('fullscreenBtn');
+
+        // Viewport & sizing state
+        let width = window.innerWidth;
+        let height = window.innerHeight;
+        let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        function resizeCanvas() {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            dpr = Math.min(window.devicePixelRatio || 1, 2);
+            canvas.width = Math.floor(width * dpr);
+            canvas.height = Math.floor(height * dpr);
+            canvas.style.width = `${width}px`;
+            canvas.style.height = `${height}px`;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // ================================================================
+        //  AUDIO ENGINE (Web Audio API - No external files needed!)
+        // ================================================================
+        const AudioEngine = {
+            ctx: null,
+            noiseBuffer: null,
+            enabled: true,
+
+            unlock() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (!AudioCtx) return;
+                    this.ctx = new AudioCtx();
+                    this.createNoiseBuffer();
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            },
+
+            createNoiseBuffer() {
+                if (!this.ctx) return;
+                const sampleRate = this.ctx.sampleRate;
+                const length = sampleRate * 2.5;
+                const buffer = this.ctx.createBuffer(1, length, sampleRate);
+                const data = buffer.getChannelData(0);
+                // Smooth pink-ish noise for a warm, pleasant jet whoosh
+                let lastOut = 0.0;
+                for (let i = 0; i < length; i++) {
+                    const white = Math.random() * 2 - 1;
+                    data[i] = (lastOut + (0.08 * white)) / 1.08;
+                    lastOut = data[i];
+                    data[i] *= 2.4;
+                }
+                this.noiseBuffer = buffer;
+            },
+
+            toggle() {
+                this.enabled = !this.enabled;
+                soundOnIcon.classList.toggle('hidden', !this.enabled);
+                soundOffIcon.classList.toggle('hidden', this.enabled);
+                if (this.enabled) {
+                    this.unlock();
+                    this.playChime(523.25, 0.12); // Friendly C5 blip
+                }
+            },
+
+            /**
+             * Synthesizes a playful jet fly-by roar with Doppler pitch shift
+             */
+            playJetFlyby(duration = 2.1, intensity = 0.28) {
+                if (!this.enabled || !this.ctx || !this.noiseBuffer) return;
+                try {
+                    const now = this.ctx.currentTime;
+                    const src = this.ctx.createBufferSource();
+                    src.buffer = this.noiseBuffer;
+                    src.loop = true;
+
+                    // Bandpass filter sweeps down to mimic Doppler effect
+                    const filter = this.ctx.createBiquadFilter();
+                    filter.type = 'bandpass';
+                    filter.Q.setValueAtTime(1.1, now);
+                    filter.frequency.setValueAtTime(1100, now);
+                    filter.frequency.exponentialRampToValueAtTime(620, now + duration * 0.45);
+                    filter.frequency.exponentialRampToValueAtTime(180, now + duration);
+
+                    // Subtle low turbine rumble
+                    const lowOsc = this.ctx.createOscillator();
+                    lowOsc.type = 'triangle';
+                    lowOsc.frequency.setValueAtTime(125, now);
+                    lowOsc.frequency.exponentialRampToValueAtTime(55, now + duration);
+
+                    const lowGain = this.ctx.createGain();
+                    lowGain.gain.setValueAtTime(0.001, now);
+                    lowGain.gain.linearRampToValueAtTime(intensity * 0.18, now + duration * 0.4);
+                    lowGain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+                    const gain = this.ctx.createGain();
+                    gain.gain.setValueAtTime(0.001, now);
+                    gain.gain.linearRampToValueAtTime(intensity, now + duration * 0.42);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+                    src.connect(filter);
+                    filter.connect(gain);
+                    gain.connect(this.ctx.destination);
+
+                    lowOsc.connect(lowGain);
+                    lowGain.connect(this.ctx.destination);
+
+                    src.start(now);
+                    lowOsc.start(now);
+                    src.stop(now + duration + 0.1);
+                    lowOsc.stop(now + duration + 0.1);
+                } catch (e) {
+                    // Fail silently if audio context is interrupted
+                }
+            },
+
+            /**
+             * Gentle sparkly chime burst on tap
+             */
+            playSparkle() {
+                if (!this.enabled || !this.ctx) return;
+                const notes = [523.25, 659.25, 783.99, 1046.5];
+                notes.forEach((freq, idx) => {
+                    this.playChime(freq, 0.06, idx * 0.05);
+                });
+            },
+
+            playChime(freq, vol = 0.08, delay = 0) {
+                if (!this.enabled || !this.ctx) return;
+                try {
+                    const now = this.ctx.currentTime + delay;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(freq, now);
+                    gain.gain.setValueAtTime(0.001, now);
+                    gain.gain.linearRampToValueAtTime(vol, now + 0.02);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.35);
+                } catch (e) {}
+            },
+
+            /**
+             * Fun celebratory pop for solo crossover
+             */
+            playSonicPop() {
+                if (!this.enabled || !this.ctx) return;
+                try {
+                    const now = this.ctx.currentTime;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(220, now);
+                    osc.frequency.exponentialRampToValueAtTime(55, now + 0.25);
+                    gain.gain.setValueAtTime(0.28, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.3);
+                } catch (e) {}
+            }
+        };
+
+        // ================================================================
+        //  WORLD & PARTICLE STATE
+        // ================================================================
+        const clouds = [];
+        const jets = [];
+        const smokeParticles = [];
+        const sparkles = [];
+        const ripples = [];
+        const sonicRings = [];
+
+        let sunAngle = 0;
+        let shakeTime = 0;
+        let shakeMagnitude = 0;
+        let formationIndex = 0;
+        let lastTime = performance.now();
+
+        // Populate initial fluffy clouds
+        function initClouds() {
+            clouds.length = 0;
+            const count = Math.max(7, Math.floor(width / 180));
+            for (let i = 0; i < count; i++) {
+                clouds.push({
+                    x: Math.random() * (width + 400) - 200,
+                    y: Math.random() * (height * 0.78) + 20,
+                    scale: 0.65 + Math.random() * 0.85,
+                    speed: 14 + Math.random() * 24,
+                    alpha: 0.72 + Math.random() * 0.25,
+                    puffs: [
+                        { dx: 0, dy: 0, r: 44 },
+                        { dx: -38, dy: 12, r: 34 },
+                        { dx: 38, dy: 10, r: 36 },
+                        { dx: -18, dy: -16, r: 30 },
+                        { dx: 20, dy: -14, r: 32 }
+                    ]
+                });
+            }
+        }
+        initClouds();
+
+        // ================================================================
+        //  VISUAL HELPERS: SKY, SUN, CLOUDS, AND BLUE ANGELS F/A-18 JET
+        // ================================================================
+        function drawSky() {
+            // Vibrant bright daytime sky gradient
+            const grad = ctx.createLinearGradient(0, 0, 0, height);
+            grad.addColorStop(0, '#0077ff');
+            grad.addColorStop(0.55, '#38b6ff');
+            grad.addColorStop(1, '#a8e6ff');
+            ctx.fillStyle = grad;
+            ctx.fillRect(-30, -30, width + 60, height + 60);
+
+            // Glowing sun & rotating gentle sunbeams in upper left
+            const sunX = width * 0.14;
+            const sunY = height * 0.16;
+
+            ctx.save();
+            ctx.translate(sunX, sunY);
+            ctx.rotate(sunAngle);
+            const rayCount = 12;
+            ctx.fillStyle = 'rgba(255, 245, 170, 0.12)';
+            for (let i = 0; i < rayCount; i++) {
+                ctx.rotate((Math.PI * 2) / rayCount);
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.lineTo(-28, Math.max(width, height) * 0.9);
+                ctx.lineTo(28, Math.max(width, height) * 0.9);
+                ctx.closePath();
+                ctx.fill();
+            }
+            ctx.restore();
+
+            // Sun halo
+            const sunGlow = ctx.createRadialGradient(sunX, sunY, 18, sunX, sunY, 130);
+            sunGlow.addColorStop(0, 'rgba(255, 250, 200, 0.95)');
+            sunGlow.addColorStop(0.35, 'rgba(255, 224, 102, 0.5)');
+            sunGlow.addColorStop(1, 'rgba(255, 224, 102, 0)');
+            ctx.fillStyle = sunGlow;
+            ctx.beginPath();
+            ctx.arc(sunX, sunY, 130, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Sun core
+            ctx.fillStyle = '#fff9c4';
+            ctx.beginPath();
+            ctx.arc(sunX, sunY, 36, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        function drawClouds(dt) {
+            for (const c of clouds) {
+                c.x += c.speed * dt;
+                if (c.x - 160 * c.scale > width) {
+                    c.x = -160 * c.scale;
+                    c.y = Math.random() * (height * 0.78) + 20;
+                }
+
+                ctx.save();
+                ctx.translate(c.x, c.y);
+                ctx.scale(c.scale, c.scale);
+
+                // Soft sky-tinted bottom shadow
+                ctx.fillStyle = `rgba(205, 235, 255, ${c.alpha})`;
+                for (const p of c.puffs) {
+                    ctx.beginPath();
+                    ctx.arc(p.dx, p.dy + 6, p.r, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                // Bright fluffy white top
+                ctx.fillStyle = `rgba(255, 255, 255, ${c.alpha})`;
+                for (const p of c.puffs) {
+                    ctx.beginPath();
+                    ctx.arc(p.dx, p.dy, p.r, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                ctx.restore();
+            }
+        }
+
+        /**
+         * Draws a detailed, shiny Blue Angels F/A-18 Hornet jet facing RIGHT (+X)
+         */
+        function drawJet(jet) {
+            ctx.save();
+            ctx.translate(jet.x, jet.y);
+            ctx.rotate(jet.angle);
+            ctx.scale(jet.scale, jet.scale);
+
+            // Soft drop shadow for depth
+            ctx.save();
+            ctx.translate(-4, 14);
+            ctx.fillStyle = 'rgba(0, 30, 90, 0.16)';
+            ctx.beginPath();
+            ctx.moveTo(48, 0);
+            ctx.lineTo(12, 8);
+            ctx.lineTo(-10, 34);
+            ctx.lineTo(-24, 34);
+            ctx.lineTo(-18, 9);
+            ctx.lineTo(-38, 18);
+            ctx.lineTo(-46, 18);
+            ctx.lineTo(-40, 0);
+            ctx.lineTo(-46, -18);
+            ctx.lineTo(-38, -18);
+            ctx.lineTo(-18, -9);
+            ctx.lineTo(-24, -34);
+            ctx.lineTo(-10, -34);
+            ctx.lineTo(12, -8);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+
+            // Glowing twin afterburners
+            const flicker = 0.8 + Math.random() * 0.45;
+            const flameGrad = ctx.createLinearGradient(-38, 0, -38 - 28 * flicker, 0);
+            flameGrad.addColorStop(0, '#ffffff');
+            flameGrad.addColorStop(0.25, '#ffd700');
+            flameGrad.addColorStop(0.65, '#ff6b00');
+            flameGrad.addColorStop(1, 'rgba(255, 107, 0, 0)');
+            ctx.fillStyle = flameGrad;
+
+            ctx.beginPath();
+            ctx.moveTo(-36, -6);
+            ctx.lineTo(-36 - 26 * flicker, -4);
+            ctx.lineTo(-36, -2);
+            ctx.moveTo(-36, 2);
+            ctx.lineTo(-36 - 26 * flicker, 4);
+            ctx.lineTo(-36, 6);
+            ctx.fill();
+
+            // Iconic Cobalt Blue F/A-18 Airframe
+            const bodyBlue = '#0033A0';
+            const wingHighlight = '#0f4fd1';
+            const goldTrim = '#FFD100';
+
+            // Main swept wings & fuselage silhouette
+            ctx.fillStyle = bodyBlue;
+            ctx.beginPath();
+            ctx.moveTo(50, 0);          // Sharp nose tip
+            ctx.quadraticCurveTo(26, -7, 10, -8);
+            ctx.lineTo(-6, -34);        // Left wing leading edge
+            ctx.lineTo(-20, -34);       // Left wing tip
+            ctx.lineTo(-17, -9);
+            ctx.lineTo(-32, -11);
+            ctx.lineTo(-39, -20);       // Left horizontal stabilizer
+            ctx.lineTo(-47, -18);
+            ctx.lineTo(-40, -6);
+            ctx.lineTo(-37, 0);
+            ctx.lineTo(-40, 6);
+            ctx.lineTo(-47, 18);        // Right horizontal stabilizer
+            ctx.lineTo(-39, 20);
+            ctx.lineTo(-32, 11);
+            ctx.lineTo(-17, 9);
+            ctx.lineTo(-20, 34);        // Right wing tip
+            ctx.lineTo(-6, 34);
+            ctx.lineTo(10, 8);
+            ctx.quadraticCurveTo(26, 7, 50, 0);
+            ctx.closePath();
+            ctx.fill();
+
+            // Subtle glossy wing highlight
+            ctx.fillStyle = wingHighlight;
+            ctx.beginPath();
+            ctx.moveTo(46, 0);
+            ctx.quadraticCurveTo(20, -5, 4, -5);
+            ctx.lineTo(-8, -28);
+            ctx.lineTo(-15, -28);
+            ctx.lineTo(-10, -4);
+            ctx.closePath();
+            ctx.fill();
+
+            // Bright Gold Blue Angels Nose & Side Trim
+            ctx.fillStyle = goldTrim;
+            ctx.beginPath();
+            ctx.moveTo(50, 0);
+            ctx.lineTo(35, -3.5);
+            ctx.lineTo(35, 3.5);
+            ctx.closePath();
+            ctx.fill();
+
+            // Gold wingtip stripes
+            ctx.fillRect(-19, -33, 12, 3.2);
+            ctx.fillRect(-19, 29.8, 12, 3.2);
+
+            // Gold fuselage racing stripe
+            ctx.strokeStyle = goldTrim;
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.moveTo(32, 0);
+            ctx.lineTo(-34, 0);
+            ctx.stroke();
+
+            // Twin angled vertical stabilizers (tail fins) with gold tips
+            ctx.fillStyle = '#002678';
+            ctx.fillRect(-35, -10, 14, 4);
+            ctx.fillRect(-35, 6, 14, 4);
+            ctx.fillStyle = goldTrim;
+            ctx.fillRect(-35, -10, 4, 4);
+            ctx.fillRect(-35, 6, 4, 4);
+
+            // Shiny tinted canopy bubble
+            const canopyGrad = ctx.createLinearGradient(22, -4, 4, 4);
+            canopyGrad.addColorStop(0, '#c8f4ff');
+            canopyGrad.addColorStop(0.5, '#1b4f8c');
+            canopyGrad.addColorStop(1, '#09203f');
+            ctx.fillStyle = canopyGrad;
+            ctx.beginPath();
+            ctx.ellipse(15, 0, 11, 4.2, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Canopy glint
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+            ctx.beginPath();
+            ctx.ellipse(18, -1.5, 4.5, 1.3, -0.1, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        // ================================================================
+        //  PARTICLE SPAWNERS
+        // ================================================================
+        function spawnSmoke(x, y, angle, scale, tint = 'white') {
+            const backX = x - Math.cos(angle) * 42 * scale;
+            const backY = y - Math.sin(angle) * 42 * scale;
+            smokeParticles.push({
+                x: backX + (Math.random() - 0.5) * 4,
+                y: backY + (Math.random() - 0.5) * 4,
+                vx: (Math.random() - 0.5) * 18,
+                vy: (Math.random() - 0.5) * 18 - 6,
+                r: (7 + Math.random() * 5) * scale,
+                grow: (22 + Math.random() * 14) * scale,
+                alpha: 0.88,
+                life: 0,
+                maxLife: 1.5 + Math.random() * 0.9,
+                tint
+            });
+        }
+
+        function spawnSparkleBurst(x, y, count = 16, colors = ['#FFE066', '#FFFFFF', '#FF9F1C', '#38B6FF']) {
+            for (let i = 0; i < count; i++) {
+                const ang = Math.random() * Math.PI * 2;
+                const spd = 70 + Math.random() * 210;
+                sparkles.push({
+                    x,
+                    y,
+                    vx: Math.cos(ang) * spd,
+                    vy: Math.sin(ang) * spd,
+                    size: 7 + Math.random() * 10,
+                    rot: Math.random() * Math.PI,
+                    vRot: (Math.random() - 0.5) * 8,
+                    color: colors[i % colors.length],
+                    life: 0,
+                    maxLife: 0.65 + Math.random() * 0.55
+                });
+            }
+        }
+
+        function spawnRipple(x, y) {
+            ripples.push({
+                x,
+                y,
+                r: 10,
+                maxR: Math.min(width, height) * 0.24,
+                alpha: 0.9
+            });
+        }
+
+        function spawnSonicRing(x, y, color = 'rgba(255, 255, 255, 0.9)') {
+            sonicRings.push({
+                x,
+                y,
+                r: 14,
+                maxR: Math.min(width, height) * 0.42,
+                color,
+                alpha: 1
+            });
+        }
+
+        function triggerShake(mag = 7, duration = 0.35) {
+            shakeMagnitude = Math.max(shakeMagnitude, mag);
+            shakeTime = Math.max(shakeTime, duration);
+        }
+
+        // ================================================================
+        //  EXCITING FLY-BY FORMATIONS
+        // ================================================================
+        function createJet(opts) {
+            return {
+                x: opts.x,
+                y: opts.y,
+                vx: opts.vx || 0,
+                vy: opts.vy || 0,
+                angle: opts.angle || 0,
+                scale: opts.scale || (width < 600 ? 0.85 : 1.15),
+                smokeTint: opts.smokeTint || 'white',
+                mode: opts.mode || 'linear',
+                // For loop-de-loop animation
+                loopT: 0,
+                loopCenterX: opts.loopCenterX || width * 0.5,
+                loopCenterY: opts.loopCenterY || height * 0.42,
+                loopRadius: opts.loopRadius || Math.min(width, height) * 0.23,
+                loopSpeed: opts.loopSpeed || 1,
+                smokeTimer: 0,
+                didCrossPop: false
+            };
+        }
+
+        function launchFormation(tapX, tapY) {
+            const baseScale = width < 600 ? 0.82 : 1.15;
+            const speed = Math.max(540, width * 0.62);
+            const current = formationIndex % 4;
+            formationIndex++;
+
+            if (current === 0) {
+                // 1. Classic Diamond 4-Jet Formation sweeping left-to-right (slightly angled upward)
+                const startY = Math.min(Math.max(tapY, height * 0.25), height * 0.72);
+                const offsets = [
+                    { dx: 0, dy: 0 },
+                    { dx: -95, dy: -65 },
+                    { dx: -95, dy: 65 },
+                    { dx: -190, dy: 0 }
+                ];
+                offsets.forEach((off, idx) => {
+                    jets.push(createJet({
+                        x: -140 + off.dx * baseScale,
+                        y: startY + off.dy * baseScale + 40,
+                        vx: speed,
+                        vy: -speed * 0.14,
+                        angle: -0.14,
+                        scale: baseScale,
+                        smokeTint: idx === 0 ? 'gold' : 'white'
+                    }));
+                });
+                AudioEngine.playJetFlyby(2.2, 0.28);
+                triggerShake(6, 0.35);
+
+            } else if (current === 1) {
+                // 2. Opposing Solo Cross-Over (two fast jets zooming straight at each other!)
+                const midY = height * 0.46;
+                jets.push(createJet({
+                    x: -120,
+                    y: midY - 12,
+                    vx: speed * 1.15,
+                    vy: 0,
+                    angle: 0,
+                    scale: baseScale * 1.08,
+                    smokeTint: 'white',
+                    mode: 'crossLeft'
+                }));
+                jets.push(createJet({
+                    x: width + 120,
+                    y: midY + 12,
+                    vx: -speed * 1.15,
+                    vy: 0,
+                    angle: Math.PI,
+                    scale: baseScale * 1.08,
+                    smokeTint: 'gold',
+                    mode: 'crossRight'
+                }));
+                AudioEngine.playJetFlyby(1.9, 0.3);
+
+            } else if (current === 2) {
+                // 3. Playful Loop-de-Loop with golden sparkle trail
+                const radius = Math.min(width, height) * 0.24;
+                jets.push(createJet({
+                    x: -120,
+                    y: height * 0.58,
+                    scale: baseScale * 1.15,
+                    smokeTint: 'gold',
+                    mode: 'loop',
+                    loopCenterX: width * 0.5,
+                    loopCenterY: height * 0.45,
+                    loopRadius: radius,
+                    loopSpeed: speed
+                }));
+                // Add a wingman sweeping underneath
+                jets.push(createJet({
+                    x: -220,
+                    y: height * 0.72,
+                    vx: speed * 0.95,
+                    vy: -speed * 0.12,
+                    angle: -0.12,
+                    scale: baseScale,
+                    smokeTint: 'white'
+                }));
+                AudioEngine.playJetFlyby(2.6, 0.28);
+
+            } else {
+                // 4. Grand Finale 6-Jet Delta Pass!
+                const startY = height * 0.52;
+                const delta = [
+                    { dx: 0, dy: 0, tint: 'gold' },
+                    { dx: -85, dy: -55, tint: 'white' },
+                    { dx: -85, dy: 55, tint: 'white' },
+                    { dx: -170, dy: -110, tint: 'gold' },
+                    { dx: -170, dy: 0, tint: 'white' },
+                    { dx: -170, dy: 110, tint: 'gold' }
+                ];
+                delta.forEach(d => {
+                    jets.push(createJet({
+                        x: -130 + d.dx * baseScale,
+                        y: startY + d.dy * baseScale,
+                        vx: speed * 0.96,
+                        vy: -speed * 0.06,
+                        angle: -0.06,
+                        scale: baseScale * 0.95,
+                        smokeTint: d.tint
+                    }));
+                });
+                AudioEngine.playJetFlyby(2.6, 0.34);
+                triggerShake(9, 0.5);
+            }
+        }
+
+        // ================================================================
+        //  INPUT HANDLERS (Super toddler-friendly: whole screen!)
+        // ================================================================
+        function handleScreenPush(clientX, clientY) {
+            AudioEngine.unlock();
+            AudioEngine.playSparkle();
+            spawnRipple(clientX, clientY);
+            spawnSparkleBurst(clientX, clientY, 14);
+            launchFormation(clientX, clientY);
+        }
+
+        canvas.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            handleScreenPush(e.clientX, e.clientY);
+        });
+
+        // Spacebar / Enter support too
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space' || e.code === 'Enter') {
+                e.preventDefault();
+                handleScreenPush(width * 0.5, height * 0.5);
+            }
+        });
+
+        soundBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            AudioEngine.toggle();
+        });
+
+        fullscreenBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen?.().catch(() => {});
+            } else {
+                document.exitFullscreen?.().catch(() => {});
+            }
+        });
+
+        // ================================================================
+        //  MAIN ANIMATION LOOP (60+ FPS)
+        // ================================================================
+        function drawStar(x, y, r, rot, color, alpha) {
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(rot);
+            ctx.globalAlpha = alpha;
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            for (let i = 0; i < 5; i++) {
+                ctx.lineTo(Math.cos((i * 4 * Math.PI) / 5) * r, Math.sin((i * 4 * Math.PI) / 5) * r);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+        }
+
+        function update(dt) {
+            sunAngle += dt * 0.08;
+
+            // Screen shake decay
+            if (shakeTime > 0) {
+                shakeTime = Math.max(0, shakeTime - dt);
+            }
+
+            // Update jets
+            for (let i = jets.length - 1; i >= 0; i--) {
+                const j = jets[i];
+                if (j.mode === 'loop') {
+                    j.loopT += dt;
+                    const approachTime = 0.75;
+                    const loopDuration = 1.65;
+                    const r = j.loopRadius;
+                    const cx = j.loopCenterX;
+                    const cy = j.loopCenterY;
+
+                    if (j.loopT < approachTime) {
+                        const t = j.loopT / approachTime;
+                        const prevX = j.x;
+                        const prevY = j.y;
+                        j.x = -120 + (cx + 120) * t;
+                        j.y = cy + r;
+                        j.angle = Math.atan2(j.y - prevY, j.x - prevX);
+                    } else if (j.loopT < approachTime + loopDuration) {
+                        const lt = (j.loopT - approachTime) / loopDuration;
+                        const theta = Math.PI * 0.5 - lt * Math.PI * 2;
+                        const prevX = j.x;
+                        const prevY = j.y;
+                        j.x = cx + Math.cos(theta) * r;
+                        j.y = cy + Math.sin(theta) * r;
+                        j.angle = Math.atan2(j.y - prevY, j.x - prevX);
+                    } else {
+                        j.x += j.loopSpeed * 1.1 * dt;
+                        j.y -= j.loopSpeed * 0.08 * dt;
+                        j.angle = -0.08;
+                    }
+                } else {
+                    j.x += j.vx * dt;
+                    j.y += j.vy * dt;
+                    // Celebratory sonic ring + sparkles when solo jets cross in the center!
+                    if (j.mode === 'crossLeft' && !j.didCrossPop && j.x >= width * 0.5) {
+                        j.didCrossPop = true;
+                        AudioEngine.playSonicPop();
+                        spawnSonicRing(width * 0.5, j.y);
+                        spawnSparkleBurst(width * 0.5, j.y, 26);
+                        triggerShake(10, 0.45);
+                    }
+                }
+
+                // Emit puffy smoke trail
+                j.smokeTimer += dt;
+                if (j.smokeTimer >= 0.018) {
+                    j.smokeTimer = 0;
+                    spawnSmoke(j.x, j.y, j.angle, j.scale, j.smokeTint);
+                }
+
+                // Remove jets well off-screen
+                if (j.x > width + 320 || j.x < -380 || j.y < -320 || j.y > height + 320) {
+                    jets.splice(i, 1);
+                }
+            }
+
+            // Update smoke
+            for (let i = smokeParticles.length - 1; i >= 0; i--) {
+                const s = smokeParticles[i];
+                s.life += dt;
+                if (s.life >= s.maxLife) {
+                    smokeParticles.splice(i, 1);
+                    continue;
+                }
+                s.x += s.vx * dt;
+                s.y += s.vy * dt;
+                s.r += s.grow * dt;
+                s.alpha = 0.85 * (1 - s.life / s.maxLife);
+            }
+
+            // Update sparkles
+            for (let i = sparkles.length - 1; i >= 0; i--) {
+                const sp = sparkles[i];
+                sp.life += dt;
+                if (sp.life >= sp.maxLife) {
+                    sparkles.splice(i, 1);
+                    continue;
+                }
+                sp.x += sp.vx * dt;
+                sp.y += sp.vy * dt;
+                sp.vy += 180 * dt; // Gentle gravity
+                sp.rot += sp.vRot * dt;
+            }
+
+            // Update tap ripples
+            for (let i = ripples.length - 1; i >= 0; i--) {
+                const rp = ripples[i];
+                rp.r += 340 * dt;
+                rp.alpha = Math.max(0, 1 - rp.r / rp.maxR);
+                if (rp.r >= rp.maxR) ripples.splice(i, 1);
+            }
+
+            // Update sonic rings
+            for (let i = sonicRings.length - 1; i >= 0; i--) {
+                const sr = sonicRings[i];
+                sr.r += 560 * dt;
+                sr.alpha = Math.max(0, 1 - sr.r / sr.maxR);
+                if (sr.r >= sr.maxR) sonicRings.splice(i, 1);
+            }
+
+            // Toggle pulsing "TAP TO FLY!" prompt
+            if (jets.length > 0) {
+                tapPrompt.classList.add('prompt-hidden');
+            } else {
+                tapPrompt.classList.remove('prompt-hidden');
+            }
+        }
+
+        function render(dt) {
+            ctx.save();
+
+            // Gentle camera shake on close passes
+            if (shakeTime > 0) {
+                const sx = (Math.random() - 0.5) * 2 * shakeMagnitude * (shakeTime / 0.4);
+                const sy = (Math.random() - 0.5) * 2 * shakeMagnitude * (shakeTime / 0.4);
+                ctx.translate(sx, sy);
+            }
+
+            drawSky();
+            drawClouds(dt);
+
+            // Draw smoke trails behind jets
+            for (const s of smokeParticles) {
+                ctx.fillStyle = s.tint === 'gold'
+                    ? `rgba(255, 232, 128, ${s.alpha})`
+                    : `rgba(255, 255, 255, ${s.alpha})`;
+                ctx.beginPath();
+                ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // Draw sonic rings
+            for (const sr of sonicRings) {
+                ctx.save();
+                ctx.strokeStyle = `rgba(255, 255, 255, ${sr.alpha})`;
+                ctx.lineWidth = 8 * sr.alpha;
+                ctx.beginPath();
+                ctx.arc(sr.x, sr.y, sr.r, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // Draw Blue Angels jets
+            for (const j of jets) {
+                drawJet(j);
+            }
+
+            // Draw glowing tap ripples
+            for (const rp of ripples) {
+                ctx.save();
+                ctx.strokeStyle = `rgba(255, 230, 102, ${rp.alpha})`;
+                ctx.lineWidth = 5 * rp.alpha;
+                ctx.beginPath();
+                ctx.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // Draw shimmering star sparkles
+            for (const sp of sparkles) {
+                const alpha = 1 - sp.life / sp.maxLife;
+                drawStar(sp.x, sp.y, sp.size, sp.rot, sp.color, alpha);
+            }
+
+            ctx.restore();
+        }
+
+        function animate(now) {
+            const dt = Math.min((now - lastTime) / 1000, 0.05);
+            lastTime = now;
+            update(dt);
+            render(dt);
+            requestAnimationFrame(animate);
+        }
+
+        // Start smoothly once window loads
+        window.onload = function () {
+            lastTime = performance.now();
+            requestAnimationFrame(animate);
+        };
+    </script>
+</body>
+</html>
